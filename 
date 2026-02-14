@@ -1,0 +1,290 @@
+import { Component, OnInit } from '@angular/core';
+import { Router, ActivatedRoute } from '@angular/router';
+import { ApiService } from '../../services/api.service';
+import { NotificationService } from '../../services/notification.service';
+
+type ProfessionalType = 'medecin' | 'accueil';
+
+@Component({
+  selector: 'app-register-professionnel',
+  standalone: false,
+  templateUrl: './register-professionnel.html',
+  styleUrl: './register-professionnel.scss'
+})
+export class RegisterProfessionnel implements OnInit {
+  type: ProfessionalType = 'medecin';
+  
+  // Données du formulaire
+  formData = {
+    // Informations utilisateur
+    username: '',
+    email: '',
+    password: '',
+    confirmPassword: '',
+    first_name: '',
+    last_name: '',
+    telephone: '',
+    
+    // Spécifique médecin
+    specialite: '',
+    numero_ordre: '',
+    adresse_cabinet: '',
+    accepte_teleconsultation: true
+  };
+  
+  // Validation
+  errors: { [key: string]: string } = {};
+  touched: { [key: string]: boolean } = {};
+  
+  loading = false;
+  showPassword = false;
+  showConfirmPassword = false;
+
+  // Liste des spécialités médicales
+  specialites = [
+    'Médecine Générale',
+    'Cardiologie',
+    'Dermatologie',
+    'Pédiatrie',
+    'Gynécologie',
+    'Ophtalmologie',
+    'ORL',
+    'Neurologie',
+    'Psychiatrie',
+    'Radiologie',
+    'Chirurgie Générale',
+    'Orthopédie',
+    'Urologie',
+    'Gastro-entérologie',
+    'Pneumologie',
+    'Endocrinologie',
+    'Rhumatologie',
+    'Néphrologie',
+    'Anesthésie-Réanimation',
+    'Autre'
+  ];
+
+  constructor(
+    private apiService: ApiService,
+    private notification: NotificationService,
+    private router: Router,
+    private route: ActivatedRoute
+  ) {}
+
+  ngOnInit(): void {
+    // Déterminer le type depuis les données de route
+    this.route.data.subscribe(data => {
+      if (data['type']) {
+        this.type = data['type'] as ProfessionalType;
+      }
+    });
+  }
+
+  get title(): string {
+    return this.type === 'medecin' ? 'Inscription Médecin' : 'Inscription Personnel d\'Accueil';
+  }
+
+  get subtitle(): string {
+    return this.type === 'medecin' 
+      ? 'Créez votre compte professionnel pour rejoindre notre plateforme'
+      : 'Créez votre compte pour gérer l\'accueil des patients';
+  }
+
+  markFieldAsTouched(field: string): void {
+    this.touched[field] = true;
+    this.validateField(field);
+  }
+
+  validateField(field: string): void {
+    delete this.errors[field];
+
+    const value = this.formData[field as keyof typeof this.formData];
+
+    switch (field) {
+      case 'username':
+        if (!this.formData.username?.trim()) {
+          this.errors[field] = 'Le nom d\'utilisateur est requis';
+        } else if (this.formData.username.length < 3) {
+          this.errors[field] = 'Au moins 3 caractères requis';
+        }
+        break;
+
+      case 'email':
+        if (!this.formData.email?.trim()) {
+          this.errors[field] = 'L\'email est requis';
+        } else {
+          const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+          if (!emailRegex.test(this.formData.email)) {
+            this.errors[field] = 'Format d\'email invalide';
+          }
+        }
+        break;
+
+      case 'password':
+        if (!this.formData.password) {
+          this.errors[field] = 'Le mot de passe est requis';
+        } else if (this.formData.password.length < 8) {
+          this.errors[field] = 'Au moins 8 caractères requis';
+        }
+        // Revalider confirmPassword si déjà touché
+        if (this.touched['confirmPassword']) {
+          this.validateField('confirmPassword');
+        }
+        break;
+
+      case 'confirmPassword':
+        if (!this.formData.confirmPassword) {
+          this.errors[field] = 'Veuillez confirmer le mot de passe';
+        } else if (this.formData.password !== this.formData.confirmPassword) {
+          this.errors[field] = 'Les mots de passe ne correspondent pas';
+        }
+        break;
+
+      case 'first_name':
+        if (!this.formData.first_name?.trim()) {
+          this.errors[field] = 'Le prénom est requis';
+        }
+        break;
+
+      case 'last_name':
+        if (!this.formData.last_name?.trim()) {
+          this.errors[field] = 'Le nom est requis';
+        }
+        break;
+
+      case 'telephone':
+        if (!this.formData.telephone?.trim()) {
+          this.errors[field] = 'Le téléphone est requis';
+        } else {
+          const phoneRegex = /^[\+]?[0-9\s\-\(\)]{8,}$/;
+          if (!phoneRegex.test(this.formData.telephone)) {
+            this.errors[field] = 'Format de téléphone invalide';
+          }
+        }
+        break;
+
+      case 'specialite':
+        if (this.type === 'medecin' && !this.formData.specialite) {
+          this.errors[field] = 'La spécialité est requise';
+        }
+        break;
+
+      case 'numero_ordre':
+        if (this.type === 'medecin' && !this.formData.numero_ordre?.trim()) {
+          this.errors[field] = 'Le numéro d\'ordre est requis';
+        }
+        break;
+    }
+  }
+
+  validateForm(): boolean {
+    this.errors = {};
+
+    // Valider tous les champs communs
+    ['username', 'email', 'password', 'confirmPassword', 'first_name', 'last_name', 'telephone'].forEach(field => {
+      this.validateField(field);
+    });
+
+    // Valider les champs spécifiques aux médecins
+    if (this.type === 'medecin') {
+      ['specialite', 'numero_ordre'].forEach(field => {
+        this.validateField(field);
+      });
+    }
+
+    return Object.keys(this.errors).length === 0;
+  }
+
+  onSubmit(): void {
+    // Marquer tous les champs comme touchés
+    Object.keys(this.formData).forEach(key => {
+      this.touched[key] = true;
+    });
+
+    if (!this.validateForm()) {
+      this.notification.warning('Attention', 'Veuillez corriger les erreurs dans le formulaire');
+      return;
+    }
+
+    this.loading = true;
+
+    const endpoint = this.type === 'medecin' 
+      ? 'users/medecin-register/' 
+      : 'users/accueil-register/';
+
+    const payload: any = {
+      username: this.formData.username.trim(),
+      email: this.formData.email.trim(),
+      password: this.formData.password,
+      password_confirm: this.formData.confirmPassword, // Backend attend password_confirm
+      first_name: this.formData.first_name.trim(),
+      last_name: this.formData.last_name.trim(),
+      telephone: this.formData.telephone.trim()
+    };
+
+    // Ajouter les champs spécifiques aux médecins
+    if (this.type === 'medecin') {
+      payload.specialite = this.formData.specialite;
+      payload.numero_ordre = this.formData.numero_ordre.trim();
+      payload.accepte_teleconsultation = this.formData.accepte_teleconsultation;
+      
+      if (this.formData.adresse_cabinet?.trim()) {
+        payload.adresse_cabinet = this.formData.adresse_cabinet.trim();
+      }
+    }
+
+    console.log('📤 Envoi inscription:', payload);
+
+    // Utiliser postPublic car ce sont des endpoints publics (AllowAny)
+    this.apiService.postPublic(endpoint, payload).subscribe({
+      next: (response: any) => {
+        this.loading = false;
+        console.log('✅ Inscription réussie:', response);
+        
+        const message = this.type === 'medecin'
+          ? 'Votre compte médecin a été créé avec succès. Vous pouvez maintenant vous connecter.'
+          : 'Votre compte a été créé avec succès. Vous pouvez maintenant vous connecter.';
+        
+        this.notification.success('Inscription réussie', message);
+        
+        // Rediriger vers la page de connexion après 2 secondes
+        setTimeout(() => {
+          this.router.navigate(['/aHR0cHM6Ly9sb2dpbg==']); // login crypté
+        }, 2000);
+      },
+      error: (error) => {
+        this.loading = false;
+        console.error('❌ Erreur inscription:', error);
+        
+        let errorMessage = 'Une erreur est survenue lors de l\'inscription';
+        if (error.error) {
+          if (typeof error.error === 'string') {
+            errorMessage = error.error;
+          } else if (error.error.error) {
+            errorMessage = error.error.error;
+          } else if (error.error.message) {
+            errorMessage = error.error.message;
+          } else {
+            // Extraire les erreurs de validation
+            const errors = Object.keys(error.error).map(key => {
+              const value = error.error[key];
+              if (Array.isArray(value)) {
+                return `${key}: ${value.join(', ')}`;
+              }
+              return `${key}: ${value}`;
+            }).join('\n');
+            if (errors) {
+              errorMessage = errors;
+            }
+          }
+        }
+        
+        this.notification.error('Erreur d\'inscription', errorMessage);
+      }
+    });
+  }
+
+  goToLogin(): void {
+    this.router.navigate(['/aHR0cHM6Ly9sb2dpbg==']); // login crypté
+  }
+}
